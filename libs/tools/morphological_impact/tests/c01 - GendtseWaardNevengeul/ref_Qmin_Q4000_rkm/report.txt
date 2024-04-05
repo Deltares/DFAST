@@ -33,6 +33,24 @@ scenario simulations on the same computational mesh.
 
 ================================================================================
 
+Configuration settings used for computation:
+
+Case description                    : 
+Branch                              : Bovenrijn & Waal
+Reach                               : Boven-Waal                   km  868-886
+Minimum Flow-carying Discharge      : 4000.0 m3/s
+Critical flow velocity              : 0.3 m/s
+Impacted length                     : 299 m
+
+Discharge location  	            : Lobith
+
+Discharge [m3/s]|Reference file (without measure)       |File with measure
+3000.0 m3/s     |reference-Q1_map.nc                    |reference-Q1_map.nc
+4000.0 m3/s     |reference-Q2_map.nc                    |reference-Q2_map.nc
+6000.0 m3/s     |reference-Q3_map.nc                    |measure-Q3_map.nc
+
+================================================================================
+
 The result of this program is one netCDF file named:
 
     dfastmi_results.nc
