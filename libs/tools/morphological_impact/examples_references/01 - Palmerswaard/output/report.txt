@@ -27,10 +27,6 @@ can be reached.
 This is version 3.0.0.
 
 
-The results are not valid for a combination of multiple interventions, or for a
-single intervention extending over a distance more than 4 km!
-
-
 In order to use D-FAST Morphological Impact you need to run reference and
 scenario simulations on the same computational mesh.
 
@@ -39,22 +35,22 @@ scenario simulations on the same computational mesh.
 
 Configuration settings used for computation:
 
-Case description                    : Example 2: Pannerdensch Kanaal
+Case description                    : Example 1: Palmerswaard
 Branch                              : Pannerdensch Kanaal & Nederrijn-Lek
-Reach                               : Pannerdensch Kanaal          km  868-879
+Reach                               : Nederrijn stuwpand Amerongen km  892-922
 Discharge location                  : Lobith
-Minimum flow-carrying discharge     : 800.0 m3/s
-Impacted length                     : 1094 m
+Minimum flow-carrying discharge     : 1500.0 m3/s
+Impacted length                     : 865 m
 
 Critical flow velocity              : 0.3 m/s
 
 Condition             | Reference file (without intervention)  | File with intervention
- 1300.0 m3/s          | trim-pan_Q=1300m3s-1_map.nc            | trim-pan_Q=1300m3s-1_map.nc                
- 2000.0 m3/s          | trim-pan_Q=2000m3s-1_map.nc            | trim-pan_Q=2000m3s-1_map.nc                
- 3000.0 m3/s          | trim-pan_Q=3000m3s-1_map.nc            | trim-pan_Q=3000m3s-1_map.nc                
- 4000.0 m3/s          | trim-pan_Q=4000m3s-1_map.nc            | trim-pan_Q=4000m3s-1_map.nc                
- 6000.0 m3/s          | trim-pan_Q=6000m3s-1_map.nc            | trim-pan_Q=6000m3s-1_map.nc                
- 8000.0 m3/s          | trim-pan_Q=8000m3s-1_map.nc            | trim-pan_Q=8000m3s-1_map.nc                
+ 1300.0 m3/s          | ---                                    | ---                                        (intervention not active)
+ 2000.0 m3/s          | trim-nrf_Q=337m3s-1_map.nc             | trim-nrf_Q=337m3s-1_map.nc                 
+ 3000.0 m3/s          | trim-nrf_Q=564m3s-1_map.nc             | trim-nrf_Q=564m3s-1_map.nc                 
+ 4000.0 m3/s          | trim-nrf_Q=745m3s-1_map.nc             | trim-nrf_Q=745m3s-1_map.nc                 
+ 6000.0 m3/s          | trim-nrf_Q=1092m3s-1_map.nc            | trim-nrf_Q=1092m3s-1_map.nc                
+ 8000.0 m3/s          | trim-nrf_Q=1272m3s-1_map.nc            | trim-nrf_Q=1272m3s-1_map.nc                
 
 ================================================================================
 
@@ -69,6 +65,6 @@ containing three variables containing the characteristic bed level changes:
     mindzb: minimum change [m] after low flow without dredging
 
 If the bed level changes are removed on a yearly basis, the impacted river reach
-is estimated at 1094 m from the upstream edge of the impacted reach.
+is estimated at 865 m from the upstream edge of the impacted reach.
 
 The program has ended !!!
