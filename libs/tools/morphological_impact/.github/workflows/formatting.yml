@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11"]
+        python-version: ["3.12"]
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
@@ -23,10 +23,13 @@ jobs:
       - name: Run Poetry image
         uses: abatilo/actions-poetry@v2.3.0
         with:
-          poetry-version: 1.7.1
+          poetry-version: 2.5.1
 
-      - name: Install Dependencies
-        run: poetry install
+      - name: Install formatters
+        env:
+          # wheels only, so that no package setup script runs
+          POETRY_INSTALLER_ONLY_BINARY: ":all:"
+        run: poetry install --only format --no-root
 
       - name: Autoformat code if the check fails
         run: |

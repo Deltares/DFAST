@@ -25,6 +25,9 @@ echo.
 cd %~dp0
 cd..
 
+rem Nuitka cannot detect the matplotlib backend on its own; the GUI uses PyQt5
+set MPLBACKEND=Qt5Agg
+
 echo Starting Nuitka build...
 echo.
 

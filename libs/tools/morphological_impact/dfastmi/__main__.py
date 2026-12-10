@@ -57,7 +57,6 @@ import fiona.schema
 import netCDF4.utils
 import pandas._libs.tslibs.base
 import shapely._geos
-import six
 
 import dfastmi.cmd
 
