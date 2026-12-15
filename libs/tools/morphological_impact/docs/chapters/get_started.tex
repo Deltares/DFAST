@@ -1,0 +1,129 @@
+\chapter{Getting started}
+
+\section{Introduction}
+
+This chapter gives an overview of how \dfastmi can be used.
+The program can run in two modes:
+
+\begin{enumerate}
+\item \emph{batch mode}: in this mode the program runs the analysis without user interaction for a configuration file of which the name as command line argument,
+\item \emph{gui mode}: in this mode the user specifies the configuration via a graphical user interface from which the analysis can either be started directly or the configuration can be saved for batch mode execution at a later time.
+\end{enumerate}
+
+The program runs by default in the gui mode; other run modes can be selected via the command line argument.
+
+\begin{tabular}{l|l|p{8cm}}
+short & long & description \\ \hline
+\keyw{-h} & \keyw{-{}-help} & show help text and exit \\
+ & \keyw{-{}-mode} & run mode \keyw{batch} or \keyw{gui} (default: \keyw{gui} \\
+ & \keyw{-{}-rivers} & name of river configuration file (by default the \keyw{Dutch\_rivers\_v2.ini} included in the distribution is used) \\
+ & \keyw{-{}-config} & name of analysis configuration file \\
+\end{tabular}
+
+By default the program runs for the Dutch Rhine and Meuse river branches, but a different river configuration can be provided by means of the \keyw{-{}-rivers} command line switch; this option is supported by all run modes.
+For details on the format of the river configuration file, see the appropriate section in the appendix.
+The following list indicates the names of the output files:
+
+\begin{itemize}
+\item \keyw{report.txt} Text file with summary report of the analysis
+\item \keyw{dfastmi\_results.nc} UGRID netCDF file containing variables for average yearly change, maximum change, and minimum change (when the analysis runs using \dflowfm input)
+\end{itemize}
+
+The following sections describe the different execution modes.
+
+\section{Running in batch mode}
+
+The batch mode runs an analysis using \dflowfm results without user interaction, old WAQUA files are no longer supported.
+The program should be started with the run mode set to \keyw{batch} and a configuration file specified on the command line as follows
+
+\begin{Verbatim}
+> dfastmi --mode batch --config myfile.cfg
+\end{Verbatim}
+
+The content of the configuration file is described in \autoref{app:config}; it can be generated using either a text editor or \dfastmi running in gui mode.
+
+\section{Running in gui mode}
+
+This is the default mode for the program, so no command line argument needed.
+The gui works only with the newer \dflowfm result files.
+You may specify a configuration file to load upon start.
+For example
+
+\begin{Verbatim}
+> dfastmi --config myfile.cfg
+\end{Verbatim}
+
+runs the program and loads the myfile.cfg configuration file into the graphical user interface.
+
+\begin{figure}
+\center
+\includegraphics[width=12cm]{figures/main_dialog.png}
+\caption{Example of the main dialog}
+\end{figure}
+
+The following text describes the functionality of the graphical user interface from top to bottom.
+The \keyw{File} menu provides access to options to load a configuration file and to save the current selection in the gui to a configuration file.
+The \keyw{Help} menu provides access to the user manual and the \dfastmi about box with version and license information.
+
+As a user, you start by selecting the branch and reach of the study.
+Changing this selection will affect all fields below overwriting any previously entered values.
+You have to specify the minimum flow-carrying discharge; this is the discharge \unitbrackets{\SI{}{\metre\cubed\per\second}} above which the intervention influences the main channel flow.
+Together with the branch and reach selection, this determines the impacted length \unitbrackets{\SI{}{\metre}}; this is distance over which the bed level change can develop in one year.
+This length \unitbrackets{\SI{}{\metre}} is dynamically updated with each change you make.
+
+The critical flow velocity \unitbrackets{\SI{}{\metre\per\second}} is the flow velocity magnitude above which bed level changes may occur.
+This value is used to avoid computing equilibrium bed level change values in areas where the (reference) flow velocity is too small.
+Tooltips appear when you hover over the \emph{edit} field with your mouse pointer.
+See \autoref{Chp:Guidance} and \autoref{Chp:steps} for more guidance on the values to be used.
+
+Subsequently, you are presented with a list of flow conditions for which you need to provide data files representing the reference situation and the situation with the intervention implemented.
+The names of the files need to be specified in the edit fields below.
+
+Finally, we find at the bottom of the dialog some options for the output of the \dfastmi run, and a button to run the analysis in the folder from which the program was started, and a button to end the program.
+
+\section{Running from Python source code}
+It's recommended to run \dfastmi as binary, but you may also run it directly from the Python source code.
+The source code can be downloaded from \url{https://github.com/Deltares/D-FAST_Morphological_Impact}.
+When using the tool for projects, please carefully check that you use the appropriate source code version.
+A Python Poetry\footnote{\url{https://python-poetry.org/}} environment has been configured to relatively easily install all libraries necessary for running the tool.
+See the \dfastmi Technical Reference Manual for details.
+Follow the steps in the online Developer user starter guide to set up the run environment using \keyw{poetry install}.
+In that case the program can be started from the command prompt as
+
+\begin{Verbatim}
+poetry run python -m dfastmi ...options...
+\end{Verbatim}
+
+or from within a running Python environment as
+
+\begin{Verbatim}
+import dfastmi.cmd
+dfastmi.cmd.run()
+\end{Verbatim}
+
+where optionally the command{runmode} (default \command{GUI}), \command{configfile} (default \command{dfastmi.cfg}) and \command{rivers\_file} (default \command{Dutch\_rivers\_v2.ini}) can be specified as arguments.
+
+\section{Figures}\label{Sec:FigNavigation}
+
+The analysis can generate one figure\footnote{More figures are foreseen for future versions.}, see e.g.~\autoref{Figure_example}.
+These figures are created using the Python \keyw{matplotlib} toolbox.
+Here, we will give a brief summary of the interactive options that these figures offer.
+The buttons in the toolbar from left to right serve the following purpose:
+
+\begin{itemize}
+\item \textbf{house}: reset the figure to the original view
+\item \textbf{left arrow}: reset the figure to the previous view
+\item \textbf{right arrow}: reset the figure to the next view (only when you have gone to a previous view)
+\item \textbf{cross arrows}: pan the zoom area (while pressing the left mouse button) and zoom in/out by moving up/down (while pressing the right mouse button)
+\item \textbf{looking glass}: zoom in/out by drawing a zoom box. Zoom in by drawing a box while pressing the left mouse button, and zoom out by drawing a box while pressing the right mouse button.
+\item \textbf{sliders}: change some white space settings (border margins).
+\item \textbf{graph}: change the title, min/max and scaling of axis, and the colormap used.
+\item \textbf{floppy}: export the figure to a number of different raster and vector image file formats.
+\end{itemize}
+
+\begin{figure}
+\center
+\includegraphics[width=\textwidth]{figures/Palmerswaard_fig_zoomed.png}
+\caption{Example of a figure created by \dfastmi.}
+\label{Figure_example}
+\end{figure}
