@@ -1,0 +1,390 @@
+"""Bank line detection module."""
+
+from typing import Any, Dict, List, Tuple
+
+import geopandas as gpd
+import numpy as np
+from geopandas.geoseries import GeoSeries
+from shapely import line_merge, union_all
+from shapely.geometry import LineString, MultiLineString
+from shapely.geometry.polygon import Polygon
+
+from dfastbe import __version__
+from dfastbe.base_calculator import BaseCalculator
+from dfastbe.bank_lines.data_models import BankLinesRiverData
+from dfastbe.bank_lines.plotter import BankLinesPlotter
+from dfastbe.bank_lines.utils import poly_to_line, sort_connect_bank_lines, tri_to_line
+from dfastbe.io.config import ConfigFile
+from dfastbe.io.data_models import BaseSimulationData
+from dfastbe.io.logger import LogData, timed_logger
+from dfastbe.utils import on_right_side
+
+MAX_RIVER_WIDTH = 1000
+RAW_DETECTED_BANKLINE_FRAGMENTS_FILE = "raw_detected_bankline_fragments"
+BANK_AREAS_FILE = "bank_areas"
+BANKLINE_FRAGMENTS_PER_BANK_AREA_FILE = "bankline_fragments_per_bank_area"
+EXTENSION = ".shp"
+
+__all__ = ["BankLines"]
+
+
+class BankLines(BaseCalculator):
+    """Bank line detection class."""
+
+    def __init__(self, config_file: ConfigFile, gui: bool = False):
+        """Bank line initializer.
+
+        Args:
+            config_file : configparser.ConfigParser
+                Analysis configuration settings.
+            gui : bool
+                Flag indicating whether this routine is called from the GUI.
+
+        Examples:
+            ```python
+            >>> from dfastbe.io.config import ConfigFile
+            >>> config_file = ConfigFile.read("tests/data/bank_lines/meuse_manual.cfg")
+            >>> bank_lines = BankLines(config_file)  # doctest: +ELLIPSIS
+            N...e
+            >>> isinstance(bank_lines, BankLines)
+            True
+
+            ```
+        """
+        super().__init__(config_file, gui)
+        # the root_dir is used to get the FigureDir in the `_get_plotting_flags`
+        self.bank_output_dir = config_file.get_output_dir("banklines")
+
+        # set plotting flags
+        self.plot_flags = config_file.get_plotting_flags(self.root_dir)
+        self.river_data = BankLinesRiverData(config_file)
+        self.search_lines = self.river_data.search_lines
+        self.simulation_data, self.critical_water_depth = (
+            self.river_data.simulation_data()
+        )
+        if self.plot_flags.plot_data:
+            self.plotter = self.get_plotter()
+
+    @property
+    def max_river_width(self) -> int:
+        """int: Maximum river width in meters."""
+        return MAX_RIVER_WIDTH
+
+    def get_plotter(self) -> BankLinesPlotter:
+        return BankLinesPlotter(
+            self.gui, self.plot_flags, self.config_file.crs, self.simulation_data, self.river_data.river_center_line,
+            self.river_data.river_center_line.station_bounds,
+        )
+
+    def detect(self) -> None:
+        """Run the bank line detection analysis for a specified configuration.
+
+        This method performs bank line detection using the provided configuration file.
+        It generates shapefiles that can be opened with GeoPandas or QGIS, and also
+        creates a plot of the detected bank lines along with the simulation data.
+
+        Examples:
+            ```python
+            >>> import matplotlib
+            >>> matplotlib.use('Agg')
+            >>> from dfastbe.io.config import ConfigFile
+            >>> config_file = ConfigFile.read("tests/data/bank_lines/meuse_manual.cfg")
+            >>> bank_lines = BankLines(config_file)  # doctest: +ELLIPSIS
+            N...e
+            >>> bank_lines.detect()
+            >>> bank_lines.plot()
+            >>> bank_lines.save()
+               0...-
+
+            ```
+            In the BankDir directory specified in the .cfg, the following files are created:
+            - "raw_detected_bankline_fragments.shp"
+            - "bank_areas.shp"
+            - "bankline_fragments_per_bank_area.shp"
+            - "bankfile.shp"
+            In the FigureDir directory specified in the .cfg, the following files are created:
+            - "1_banklinedetection.png"
+        """
+        timed_logger("-- start analysis --")
+
+        LogData().log_text(
+            "header_banklines",
+            data={
+                "version": __version__,
+                "location": "https://github.com/Deltares/D-FAST_Bank_Erosion",
+            },
+        )
+        LogData().log_text("-")
+
+        # clip the chainage path to the range of chainages of interest
+        river_center_line = self.river_data.river_center_line
+        river_center_line_values = river_center_line.values
+        center_line_arr = river_center_line.as_array()
+
+        bank_areas: List[Polygon] = self.search_lines.to_polygons()
+
+        to_right = [True] * self.search_lines.size
+        for ib in range(self.search_lines.size):
+            to_right[ib] = on_right_side(
+                np.array(self.search_lines.values[ib].coords), center_line_arr[:, :2]
+            )
+
+        LogData().log_text("identify_banklines")
+        banklines = self.detect_bank_lines(
+            self.simulation_data, self.critical_water_depth, self.config_file
+        )
+
+        # clip the set of detected bank lines to the bank areas
+        LogData().log_text("simplify_banklines")
+        bank = []
+        masked_bank_lines = []
+        for ib, bank_area in enumerate(bank_areas):
+            LogData().log_text("bank_lines", data={"ib": ib + 1})
+            masked_bank_line = self.mask(banklines, bank_area)
+            if not masked_bank_line.is_empty:
+                masked_bank_lines.append(masked_bank_line)
+                bank.append(sort_connect_bank_lines(masked_bank_line, river_center_line_values, to_right[ib]))
+
+        self.results = {
+            "bank": bank,
+            "banklines": banklines,
+            "masked_bank_lines": masked_bank_lines,
+            "bank_areas": bank_areas,
+        }
+
+        LogData().log_text("end_banklines")
+        timed_logger("-- stop analysis --")
+
+    @staticmethod
+    def mask(banklines: GeoSeries, bank_area: Polygon) -> MultiLineString:
+        """
+        Clip the bank line segments to the area of interest.
+
+        Args:
+            banklines (GeoSeries):
+                Unordered set of bank line segments.
+            bank_area (Polygon):
+                A search area corresponding to one of the bank search lines.
+
+        Returns:
+            MultiLineString: Un-ordered set of bank line segments, clipped to bank area.
+
+        Examples:
+            ```python
+            >>> from dfastbe.io.config import ConfigFile
+            >>> config_file = ConfigFile.read("tests/data/bank_lines/meuse_manual.cfg")
+            >>> river_data = BankLinesRiverData(config_file)  # doctest: +ELLIPSIS
+            N...e
+            >>> bank_lines = BankLines(config_file)
+            N...e
+            >>> simulation_data, critical_water_depth = river_data.simulation_data()
+            N...e
+            >>> banklines = bank_lines.detect_bank_lines(simulation_data, critical_water_depth, config_file)
+            P...)
+            >>> bank_area = bank_lines.search_lines.to_polygons()[0]
+            >>> bank_lines.mask(banklines, bank_area)
+            <MULTILINESTRING ((207830.389 392063.658, 2078...>
+
+            ```
+        """
+        # intersection returns one MultiLineString object
+        masked_bank_lines = banklines.intersection(bank_area)[0]
+
+        return masked_bank_lines
+
+    def plot(self):
+        if self.plot_flags.plot_data:
+            self.plotter.plot(
+                self.search_lines.size,
+                self.results["bank"],
+                self.results["bank_areas"],
+            )
+
+    def save(self):
+        """Save results to files."""
+        if self.results is None:
+            raise ValueError("No results to save. Run the detect method first.")
+
+        bank_name = self.config_file.get_str("General", "BankFile", "bankfile")
+        bank_file = self.bank_output_dir / f"{bank_name}{EXTENSION}"
+        LogData().log_text("save_banklines", data={"file": bank_file})
+        gpd.GeoSeries(self.results["bank"], crs=self.config_file.crs).to_file(bank_file)
+
+        gpd.GeoSeries(self.results["masked_bank_lines"], crs=self.config_file.crs).to_file(
+            self.bank_output_dir / f"{BANKLINE_FRAGMENTS_PER_BANK_AREA_FILE}{EXTENSION}"
+        )
+        self.results["banklines"].to_file(
+            self.bank_output_dir / f"{RAW_DETECTED_BANKLINE_FRAGMENTS_FILE}{EXTENSION}"
+        )
+        gpd.GeoSeries(self.results["bank_areas"], crs=self.config_file.crs).to_file(
+            self.bank_output_dir / f"{BANK_AREAS_FILE}{EXTENSION}"
+        )
+
+    @staticmethod
+    def detect_bank_lines(
+        simulation_data: BaseSimulationData,
+        critical_water_depth: float,
+        config_file: ConfigFile,
+    ) -> gpd.GeoSeries:
+        """Detect all possible bank line segments based on simulation data.
+
+        Use a critical water depth critical_water_depth as a water depth threshold for dry/wet boundary.
+
+        Args:
+            simulation_data (BaseSimulationData):
+                Simulation data: mesh, bed levels, water levels, velocities, etc.
+            critical_water_depth (float):
+                Critical water depth for determining the banks.
+
+        Returns:
+            geopandas.GeoSeries:
+                The collection of all detected bank segments in the remaining model area.
+
+        Examples:
+            ```python
+            >>> config_file = ConfigFile.read("tests/data/bank_lines/meuse_manual.cfg")
+            >>> river_data = BankLinesRiverData(config_file)  # doctest: +ELLIPSIS
+            N...e
+            >>> simulation_data, critical_water_depth = river_data.simulation_data()
+            N...e
+            >>> BankLines.detect_bank_lines(simulation_data, critical_water_depth, config_file)
+            P...
+            0    MULTILINESTRING ((207927.151 391960.747, 20792...
+            dtype: geometry
+
+            ```
+        """
+        h_node = BankLines._calculate_water_depth(simulation_data)
+        lines = BankLines._generate_bank_lines(
+            simulation_data, h_node, critical_water_depth
+        )
+        multi_line = union_all(lines)
+        merged_line = line_merge(multi_line)
+
+        return gpd.GeoSeries(merged_line, crs=config_file.crs)
+
+    @staticmethod
+    def _calculate_water_depth(
+        simulation_data: BaseSimulationData,
+    ) -> np.ndarray:
+        """Calculate the water depth at each node in the simulation data.
+
+        This method computes the water depth for each node by considering the
+        water levels at the faces and the bed elevation values at the nodes.
+        There are two cases to consider:
+           (1) the water levels at the "dry" faces are equal to the bed level
+               at the faces (Delft3D-FLOW, WAQUA, D-Flow FM before June 2023)
+           (2) the water levels at the "dry" faces are undefined (D-Flow FM
+               after June 2023)
+
+        Args:
+            simulation_data (BaseSimulationData):
+                Simulation data containing face-node relationships, water levels,
+                and bed elevation values.
+
+        Returns:
+            np.ndarray:
+                An array representing the water depth at each node.
+        """
+        face_node = simulation_data.face_node
+        max_num_nodes = face_node.shape[1]
+        num_nodes_total = len(simulation_data.x_node)
+
+        # mask all nodes that shouldn't be used to compute the water level at the nodes.
+        # start with all unused entries in the face node connectivity
+        # mask all node indices if the water level at the face is undefined (dry)
+        mask = face_node.mask.copy()
+        mask[np.isnan(simulation_data.water_level_face)] = True
+
+        # construct two arrays of equal size:
+        # * an array of the unmasked node indices in face_node, and
+        # * an array of water levels at the corresponding face
+        total_num_node_indices = face_node.size
+        num_masked_node_indices = sum(mask.reshape(total_num_node_indices))
+        num_unmasked_node_indices = total_num_node_indices - num_masked_node_indices
+        unmasked = ~mask
+        node_indices = face_node[unmasked]
+        water_levels = np.repeat(simulation_data.water_level_face, max_num_nodes)[
+            unmasked.flatten()
+        ]
+
+        # compute the water level at nodes as the average of the water levels at all corresponding faces and use the bed level if none of the corresponding faces has a water level
+        zw_node = np.bincount(node_indices, weights=water_levels, minlength=num_nodes_total)
+        num_val = np.bincount(
+            node_indices, weights=np.ones(num_unmasked_node_indices), minlength=num_nodes_total
+        )
+        zw_node = zw_node / np.maximum(num_val, 1)
+        zw_node[num_val == 0] = simulation_data.bed_elevation_values[num_val == 0]
+        h_node = zw_node - simulation_data.bed_elevation_values
+
+        return h_node
+
+    @staticmethod
+    def _generate_bank_lines(
+        simulation_data: BaseSimulationData,
+        h_node: np.ndarray,
+        critical_water_depth: float,
+    ) -> List[LineString]:
+        """Detect bank lines based on wet/dry nodes.
+
+        Args:
+            simulation_data (BaseSimulationData):
+                Simulation data: mesh, bed levels, water levels, velocities, etc.
+            h_node (np.ndarray):
+                Water depth at each node.
+            critical_water_depth (float):
+                Critical water depth for determining the banks.
+
+        Returns:
+            List[LineString or MultiLineString]:
+                List of detected bank lines.
+        """
+        num_faces = len(simulation_data.face_node)
+        lines = []
+
+        for i in range(num_faces):
+            BankLines._progress_bar(i, num_faces)
+
+            n_node = simulation_data.n_nodes[i]
+            face_nodes = simulation_data.face_node[i,:n_node]
+            x_face_nodes = simulation_data.x_node[face_nodes]
+            y_face_nodes = simulation_data.y_node[face_nodes]
+            h_face_nodes = h_node[face_nodes]
+            
+            wet_face_nodes = h_face_nodes > critical_water_depth
+            n_wet = wet_face_nodes.sum()
+            if n_wet == 0 or n_wet == n_node:
+                continue
+
+            if n_node == 3:
+                line = tri_to_line(
+                    x_face_nodes, y_face_nodes, wet_face_nodes, h_face_nodes, critical_water_depth
+                )
+            else:
+                line = poly_to_line(
+                    n_node,
+                    x_face_nodes,
+                    y_face_nodes,
+                    wet_face_nodes,
+                    h_face_nodes,
+                    critical_water_depth,
+                )
+
+            if line is not None:
+                lines.append(line)
+
+        return lines
+
+    @staticmethod
+    def _progress_bar(current: int, total: int) -> None:
+        """Print progress bar.
+
+        Args:
+            current (int): Current iteration.
+            total (int): Total iterations.
+        """
+        if current % 100 == 0:
+            percent = (current / total) * 100
+            print(f"Progress: {percent:.2f}% ({current}/{total})", end="\r")
+        if current == total - 1:
+            print("Progress: 100.00% (100%)")
