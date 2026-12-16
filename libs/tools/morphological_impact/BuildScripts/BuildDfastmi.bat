@@ -16,7 +16,7 @@ if "%1" == "--no-console" (
 )
 
 rem get version number
-for /f "tokens=*" %%i in ('poetry version -s') do set VERSION=%%i
+for /f "tokens=*" %%i in ('%UV% version --short') do set VERSION=%%i
 
 echo.
 echo Version: %VERSION%
@@ -25,8 +25,8 @@ echo.
 cd %~dp0
 cd..
 
-rem Nuitka cannot detect the matplotlib backend on its own; the GUI uses PyQt5
-set MPLBACKEND=Qt5Agg
+rem Nuitka cannot detect the matplotlib backend on its own; the GUI uses PySide6
+set MPLBACKEND=QtAgg
 
 echo Starting Nuitka build...
 echo.
@@ -42,7 +42,7 @@ START /B /WAIT python -m nuitka ^
  --enable-plugin=anti-bloat ^
  --report=compilation-report.xml ^
  --show-progress ^
- --enable-plugin=pyqt5 ^
+ --enable-plugin=pyside6 ^
  --file-reference-choice=runtime ^
  --include-package=unittest ^
  --include-package=numpy ^

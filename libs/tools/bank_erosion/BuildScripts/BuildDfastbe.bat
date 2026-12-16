@@ -16,7 +16,7 @@ if "%1" == "--no-console" (
 )
 
 rem get version number
-for /f "tokens=*" %%i in ('poetry version -s') do set VERSION=%%i
+for /f "tokens=*" %%i in ('%UV% version --short') do set VERSION=%%i
 
 echo.
 echo Version: %VERSION%
