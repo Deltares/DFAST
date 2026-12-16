@@ -51,6 +51,9 @@ dfastio = { workspace = true }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+dfastbe = ["gui/icons/*.png", "io/log_data/*.ini"]
+
 [tool.coverage.run]
 omit = ["tests/test_binaries/*", "*pyscript", "**/shibokensupport/**", "*signature_bootstrap.py", "*.pyx"]
 
