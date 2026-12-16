@@ -12,7 +12,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -23,36 +22,45 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     outputs:
-      packages: ${{ github.event_name == 'workflow_dispatch' && '["libs/core","libs/tools/bank_erosion","libs/tools/morphological_impact","libs/tools/transverse_flow"]' || steps.filter.outputs.changes }}
+      packages: ${{ steps.select.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name != 'workflow_dispatch'
         with:
-          # Each filter is named after the package directory and lists what that package depends on.
-          filters: |
-            libs/core:
-              - &shared
-                - 'pyproject.toml'
-                - 'uv.lock'
-                - '.github/workflows/tests.yml'
-              - &core 'libs/core/**'
-            libs/tools/bank_erosion:
-              - *shared
-              - *core
-              - &bank_erosion 'libs/tools/bank_erosion/**'
-            libs/tools/morphological_impact:
-              - *shared
-              - *core
-              - &morphological_impact 'libs/tools/morphological_impact/**'
-            libs/tools/transverse_flow:
-              - *shared
-              - *core
-              - *bank_erosion
-              - *morphological_impact
-              - 'libs/tools/transverse_flow/**'
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Select the affected packages
+        id: select
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Without a usable base commit (manual run, first push) everything is tested.
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only --no-renames "$BASE" HEAD)
+          else
+            files="uv.lock"
+          fi
+
+          core=false; be=false; mi=false; tf=false
+          while IFS= read -r file; do
+            case "$file" in
+              pyproject.toml|uv.lock|.github/workflows/tests.yml|libs/core/*)
+                core=true; be=true; mi=true; tf=true ;;
+              libs/tools/bank_erosion/*)         be=true; tf=true ;;
+              libs/tools/morphological_impact/*) mi=true; tf=true ;;
+              libs/tools/transverse_flow/*)      tf=true ;;
+            esac
+          done <<< "$files"
+
+          selected=()
+          if $core; then selected+=('"libs/core"'); fi
+          if $be;   then selected+=('"libs/tools/bank_erosion"'); fi
+          if $mi;   then selected+=('"libs/tools/morphological_impact"'); fi
+          if $tf;   then selected+=('"libs/tools/transverse_flow"'); fi
+          packages="[$(IFS=,; echo "${selected[*]}")]"
+          echo "Packages to test: $packages"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
 
   test:
     name: test (${{ matrix.package }})
