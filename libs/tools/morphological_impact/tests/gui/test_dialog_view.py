@@ -2,7 +2,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt5.QtWidgets import QFileDialog, QLineEdit, QMessageBox, QPushButton
+from PySide6.QtWidgets import QFileDialog, QLineEdit, QMessageBox, QPushButton
 
 import dfastmi
 from dfastmi.gui.dialog_model import DialogModel
@@ -327,13 +327,13 @@ class Test_popup:
         """
         error_message = "This is an error message"
         with monkeypatch.context() as m:
-            m.setattr(QMessageBox, "exec_", MagicMock())
+            m.setattr(QMessageBox, "exec", MagicMock())
             m.setattr(QMessageBox, "setText", MagicMock())
             m.setattr(QMessageBox, "setWindowTitle", MagicMock())
             dialog_view._show_error(error_message)
             QMessageBox.setWindowTitle.assert_called_once_with("Error")
             QMessageBox.setText.assert_called_once_with(error_message)
-            QMessageBox.exec_.assert_called_once()
+            QMessageBox.exec.assert_called_once()
 
     def test_show_message(self, dialog_view: DialogView, monkeypatch):
         """
@@ -343,13 +343,13 @@ class Test_popup:
         """
         message = "This is a message"
         with monkeypatch.context() as m:
-            m.setattr(QMessageBox, "exec_", MagicMock())
+            m.setattr(QMessageBox, "exec", MagicMock())
             m.setattr(QMessageBox, "setText", MagicMock())
             m.setattr(QMessageBox, "setWindowTitle", MagicMock())
             dialog_view._show_message(message)
             QMessageBox.setWindowTitle.assert_called_once_with("Information")
             QMessageBox.setText.assert_called_once_with(message)
-            QMessageBox.exec_.assert_called_once()
+            QMessageBox.exec.assert_called_once()
 
     def test_menu_about_self(self, dialog_view: DialogView, monkeypatch):
         """
@@ -358,7 +358,7 @@ class Test_popup:
         then  : the about message should be displayed correctly
         """
         with monkeypatch.context() as m:
-            m.setattr(QMessageBox, "exec_", MagicMock())
+            m.setattr(QMessageBox, "exec", MagicMock())
             m.setattr(QMessageBox, "setText", MagicMock())
             m.setattr(QMessageBox, "setWindowTitle", MagicMock())
             dialog_view._menu_about_self()
@@ -366,7 +366,7 @@ class Test_popup:
             QMessageBox.setText.assert_called_once_with(
                 "D-FAST Morphological Impact " + dfastmi.__version__
             )
-            QMessageBox.exec_.assert_called_once()
+            QMessageBox.exec.assert_called_once()
 
 
 class Test_select:

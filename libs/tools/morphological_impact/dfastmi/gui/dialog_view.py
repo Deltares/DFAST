@@ -30,12 +30,13 @@ import sys
 import traceback
 from functools import partial
 from pathlib import Path
-from typing import Iterator, Optional, Tuple
+from typing import Optional
 
-import PyQt5.QtCore
-import PyQt5.QtGui
-from PyQt5.QtGui import QDoubleValidator, QFontDatabase, QIcon
-from PyQt5.QtWidgets import (
+import PySide6.QtCore
+from PySide6.QtCore import Qt
+import PySide6.QtGui
+from PySide6.QtGui import QDoubleValidator, QFontDatabase, QIcon
+from PySide6.QtWidgets import (
     QApplication,
     QBoxLayout,
     QCheckBox,
@@ -64,7 +65,7 @@ from dfastmi.gui.dialog_utils import (
     open_pdf_windows,
 )
 from dfastmi.gui.dialog_view_model import DialogViewModel
-from dfastmi.gui.qt_tools import clear_layout_item
+from dfastmi.gui.qt_tools import remove_widget
 from dfastmi.io.AReach import AReach
 from dfastmi.io.RiversObject import RiversObject
 from dfastmi.kernel.typehints import FilenameDict
@@ -277,16 +278,17 @@ class DialogView:
 
     def _clear_conditions(self):
         """Remove the discharge condition rows from the table."""
-        if self._grid_layout:
-            for row_index, column_index in self._get_discharge_conditions_grid_cells():
-                grid_cell = self._grid_layout.itemAtPosition(row_index, column_index)
-                clear_layout_item(grid_cell)
+        if not self._grid_layout:
+            return
 
-    def _get_discharge_conditions_grid_cells(self) -> Iterator[Tuple[int, int]]:
-        start_row_index = 2
-        for row_index in range(start_row_index, self._grid_layout.rowCount()):
-            for column_index in range(self._grid_layout.columnCount()):
-                yield row_index, column_index
+        # Walk the widgets, not the layout items: a QLayoutItem is not a QObject, so PySide6
+        # is not told when Qt deletes it and the stale wrapper crashes the process later.
+        group_box = self._grid_layout.parentWidget()
+        for widget in group_box.findChildren(
+            QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly
+        ):
+            if not any(widget is header for header in self._condition_headers):
+                remove_widget(widget)
 
     def _create_qt_application(self) -> None:
         """
@@ -297,7 +299,7 @@ class DialogView:
         None
         """
 
-        self._app = QApplication(sys.argv)
+        self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("fusion")
 
     def _create_dialog(self) -> None:
@@ -352,7 +354,7 @@ class DialogView:
             None
         """
         central_widget = QWidget(self._win)
-        self._layout = QBoxLayout(2, central_widget)
+        self._layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, central_widget)
         self._win.setCentralWidget(central_widget)
 
     def _create_general_widgets(self) -> None:
@@ -373,8 +375,8 @@ class DialogView:
         # show the discharge location
         self._show_discharge_location(layout)
 
-        double_validator = PyQt5.QtGui.QDoubleValidator()
-        double_validator.setLocale(PyQt5.QtCore.QLocale(PyQt5.QtCore.QLocale.C))
+        double_validator = PySide6.QtGui.QDoubleValidator()
+        double_validator.setLocale(PySide6.QtCore.QLocale(PySide6.QtCore.QLocale.C))
 
         # get minimum flow-carrying discharge
         self._create_qthreshhold_input(layout, double_validator)
@@ -434,7 +436,7 @@ class DialogView:
         self._figure_dir_edit.setPlaceholderText("Enter file path")
         self._figure_dir_edit.setEnabled(self._view_model.save_plot)
         self._figure_dir_edit.textChanged.connect(
-            partial(self._updated_file_or_folder_validation, self._figure_dir_edit)
+            lambda _text: self._updated_file_or_folder_validation(self._figure_dir_edit)
         )
         self._figure_dir_edit.setText(self._view_model.figure_dir)
         self._figure_dir_edit.editingFinished.connect(
@@ -501,7 +503,7 @@ class DialogView:
         self._output_dir = ValidatingLineEdit(FolderExistsValidator(), self._win)
         self._output_dir.setPlaceholderText("Enter file path")
         self._output_dir.textChanged.connect(
-            partial(self._updated_file_or_folder_validation, line_edit=self._output_dir)
+            lambda _text: self._updated_file_or_folder_validation(self._output_dir)
         )
         self._output_dir.setText(self._view_model.output_dir)
         self._output_dir.editingFinished.connect(
@@ -557,7 +559,7 @@ class DialogView:
             None
         """
         state = line_edit.validator.validate(line_edit.text(), 0)[0]
-        line_edit.setInvalid(state != PyQt5.QtGui.QValidator.Acceptable)
+        line_edit.setInvalid(state != PySide6.QtGui.QValidator.Acceptable)
 
     def _create_conditions_group_input(self, layout: QBoxLayout) -> None:
         """
@@ -599,6 +601,12 @@ class DialogView:
         self._grid_layout.addWidget(discharge_column_label, 1, 0)
         self._grid_layout.addWidget(reference_column__label, 1, 1)
         self._grid_layout.addWidget(intervention_column_label, 1, 2)
+
+        self._condition_headers = (
+            discharge_column_label,
+            reference_column__label,
+            intervention_column_label,
+        )
 
         # Add group box to the main layout
         layout.addRow(group_box)
@@ -844,7 +852,7 @@ class DialogView:
 
         line_edit.setPlaceholderText(placeholder_text)
         line_edit.setEnabled(enabled)
-        line_edit.textChanged.connect(partial(self._updated_condition_file, line_edit))
+        line_edit.textChanged.connect(lambda _text: self._updated_condition_file(line_edit))
 
         file_path = files.get(discharge, None)
         if file_path:
@@ -932,7 +940,7 @@ class DialogView:
         None
         """
         self._win.show()
-        sys.exit(self._app.exec_())
+        sys.exit(self._app.exec())
 
     def _menu_load_configuration(self) -> None:
         """
@@ -986,10 +994,10 @@ class DialogView:
         msg.setStandardButtons(QMessageBox.Ok)
 
         logo_size = int(msg.heightMM() * 0.9)
-        pixmap = PyQt5.QtGui.QPixmap(str(DFAST_LOGO))
+        pixmap = PySide6.QtGui.QPixmap(str(DFAST_LOGO))
         msg.setIconPixmap(pixmap.scaled(logo_size, logo_size))
         msg.setWindowIcon(DialogView._get_dfast_icon())
-        msg.exec_()
+        msg.exec()
 
     def _menu_about_qt(self) -> None:
         """
@@ -1031,9 +1039,9 @@ class DialogView:
 
         progloc = str(Path(__file__).parent.parent.absolute())
         open_file = QPushButton(
-            PyQt5.QtGui.QIcon(str(Path(progloc).joinpath("open.png"))), "", self._win
+            PySide6.QtGui.QIcon(str(Path(progloc).joinpath("open.png"))), "", self._win
         )
-        open_file.clicked.connect(partial(self._select_file, key))
+        open_file.clicked.connect(lambda: self._select_file(key))
         open_file.setObjectName(key + "_button")
         open_file.setEnabled(enabled)
         gridly.addWidget(open_file, 0, 2)
@@ -1075,9 +1083,9 @@ class DialogView:
 
         progloc = str(Path(__file__).parent.parent.absolute())
         open_folder = QPushButton(
-            PyQt5.QtGui.QIcon(str(Path(progloc).joinpath("open.png"))), "", self._win
+            PySide6.QtGui.QIcon(str(Path(progloc).joinpath("open.png"))), "", self._win
         )
-        open_folder.clicked.connect(partial(self._select_folder, key))
+        open_folder.clicked.connect(lambda: self._select_folder(key))
         open_folder.setObjectName(key + "_button")
         open_folder.setEnabled(enabled)
         gridly.addWidget(open_folder, 0, 2)
@@ -1141,7 +1149,7 @@ class DialogView:
         msg.setText(message)
         msg.setWindowTitle("Information")
         msg.setStandardButtons(QMessageBox.Ok)
-        msg.exec_()
+        msg.exec()
 
     def _show_error(self, message: str, detailed_message: Optional[str] = None) -> None:
         """
@@ -1161,7 +1169,7 @@ class DialogView:
             msg.setDetailedText(detailed_message)
         msg.setWindowTitle("Error")
         msg.setStandardButtons(QMessageBox.Ok)
-        msg.exec_()
+        msg.exec()
 
     def _updated_plotting(self) -> None:
         """
