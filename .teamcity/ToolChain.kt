@@ -68,7 +68,7 @@ class ToolChain(private val tool: Tool) {
                 workingDir = dir
                 scriptContent = """
                     echo \def\@gitrepository{Deltares/DFAST} > gitsettings
-                    echo \def\@gitbranch{%teamcity.build.branch%} >> gitsettings
+                    echo \def\@gitbranch{Unknown branch} >> gitsettings
                     echo \def\@githashlong{%build.revisions.revision%} >> gitsettings
                     echo \def\@githashshort{%build.revisions.short%} >> gitsettings
                 """.trimIndent()
