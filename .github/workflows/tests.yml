@@ -1,0 +1,110 @@
+name: tests
+
+# Runs the test suite of every package affected by a change: the package itself plus the packages that depend on it.
+# Filtering happens in a job and not with `on.<event>.paths`, so that `tests-passed` always reports a status and can
+# be a required check.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      packages: ${{ steps.select.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Select the affected packages
+        id: select
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Without a usable base commit (manual run, first push) everything is tested.
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only --no-renames "$BASE" HEAD)
+          else
+            files="uv.lock"
+          fi
+
+          core=false; be=false; mi=false; tf=false
+          while IFS= read -r file; do
+            case "$file" in
+              pyproject.toml|uv.lock|.github/workflows/tests.yml|libs/core/*)
+                core=true; be=true; mi=true; tf=true ;;
+              libs/tools/bank_erosion/*)         be=true; tf=true ;;
+              libs/tools/morphological_impact/*) mi=true; tf=true ;;
+              libs/tools/transverse_flow/*)      tf=true ;;
+            esac
+          done <<< "$files"
+
+          selected=()
+          if $core; then selected+=('"libs/core"'); fi
+          if $be;   then selected+=('"libs/tools/bank_erosion"'); fi
+          if $mi;   then selected+=('"libs/tools/morphological_impact"'); fi
+          if $tf;   then selected+=('"libs/tools/transverse_flow"'); fi
+          packages="[$(IFS=,; echo "${selected[*]}")]"
+          echo "Packages to test: $packages"
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: test (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.packages != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.packages) }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      # Without this, coverage makes the dfastmi suite more than 10x slower.
+      COVERAGE_CORE: sysmon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install the workspace
+        run: uv sync --locked --all-packages
+
+      - name: Test
+        working-directory: ${{ matrix.package }}
+        run: uv run --no-sync pytest -m "not binaries" --cov --cov-report=term
+
+  tests-passed:
+    needs: [changes, test]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the results
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes: $CHANGES, test: $TEST"
+          [[ "$CHANGES" == "success" ]] || exit 1
+          [[ "$TEST" == "success" || "$TEST" == "skipped" ]] || exit 1

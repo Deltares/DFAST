@@ -1,0 +1,94 @@
+\chapter{Steps in the analysis}\label{Chp:steps}
+
+To apply \dfastmi one should carry out the following six steps.
+
+\begin{enumerate}
+\item Characterize the intervention to be evaluated using \dfmi.
+Verify that it is appropriate to use \dfmi instrument; see \autoref{Chp:Guidance}.
+Determine the branch and reach on which it is located; use the \dfmi GUI for this\footnote{The reaches are specified in the GUI both by a descriptive name and by an approximate indication of the river chainage.
+Follow item \ref{reach_bnd} of \autoref{Sec:Limitations} if an intervention is located across or near a branch/reach boundary.}.
+The default \file{Dutch\_rivers\_v3.ini} rivers configuration file supports the evaluation of interventions in the following reaches:
+\begin{itemize}
+\item Bovenrijn (Rkm 859-867)
+\item Waal (Rkm 868-951)
+\item Pannerdensch-Kanaal (Rkm 868-879)
+\item Nederrijn (Rkm 880-922)
+\item Lek (Rkm 923-989)
+\item IJssel (Rkm 880-1000)
+\item Merwede (Rkm 951-980)
+\item Meuse (Rkm 16-227)
+\end{itemize}
+Determine the threshold discharge $Q_\text{thr}$ (at Lobith/Borgharen) at which the intervention (indirectly) starts to influence the flow pattern in the main channel.
+The threshold discharge is critical for determining the fraction of the year that the intervention influences the flow, and hence the duration over which the bed level difference (compared to the reference situation) can develop.
+As a result, this value is critical for determining the total volume of sedimentation (or erosion) that can be expected after one year.
+Therefore, it is important to clearly specify how this threshold value has been determined.
+
+\item Determine, given the branch/reach on which the intervention is location, which \dflowfm simulations should be carried out\footnote{Note that in WAQMORF and \dfmi version 2, the discharges depended on the characteristics of the intervention.
+That is no longer the case.
+The flow conditions are now fixed per river branch/reach.
+Only the threshold discharge is relevant as this is the lowest discharge at which the intervention has any effect, and hence discharges below that value can be skipped.}.
+The \dfmi GUI will provide you that list after selecting the appropriate branch/reach.
+For the Dutch rivers these values are given by the following table
+\newline
+\newline
+\begin{tabular}{p{2.5cm}|l|p{8.5cm}}
+river & location & flow conditions \\ \hline
+Rhine branches & Lobith & steady state 1300, 2000, 3000, 4000, 6000, 8000 \SI{}{\metre\cubed\per\second}\\
+Meuse (excluding Grensmaas) & Borgharen & steady state 750, 1300, 1700, 2100, 2500 \SI{}{\metre\cubed\per\second} and SD-run including the effect of flood wave attenuation (`topvervlakking') for 3200 \SI{}{\metre\cubed\per\second} \\
+Grensmaas & Borgharen & steady state 50, 250, 500, 750, 1300, 1700, 2100, 2500 \SI{}{\metre\cubed\per\second} and SD-run including the effect of flood wave attenuation (`topvervlakking') for 3200 \SI{}{\metre\cubed\per\second}
+\end{tabular}
+\newline
+\newline
+These flow conditions have been pre-configured for the latest \dflowfm schematizations of these rivers\footnote{The rationale behind the selection of these flow conditions and the associated bed celerity values is given in \autoref{Sec:memo_Sieben24}.
+See section 4.2 `De Lymen' in the \dfmi validation document for a discussion about the need for runs including flood wave attenuation for more discharge conditions.}.
+It is not necessary to run simulations for conditions at which the intervention doesn't influence the flow patterns (i.e.~discharges associated with stagnant conditions due to closure of barriers, and discharges below the intervention specific $Q_\text{thr}$).
+At this stage, \dfmi already reports the impacted length (`aanzandingslengte'), which is the distance over which a bed level change can built up during the period that the discharge of the river is above the threshold discharge.
+\dfmi is not suitable for interventions that only (start to) have a noticeable effect at (or above) the highest discharge.
+
+\item Perform for each condition the hydrodynamic simulations for both the reference situation and the situation with intervention.
+Verify that
+\begin{itemize}
+\item the \dflowfm results are stable
+\item the intervention is properly represented on the mesh used (check a.o.~proper alignment of groynes and levees, channel shape and bed roughness)
+\item all simulations use the same base mesh (changes in dry areas may result in slight differences in the mesh effectively used)
+\item there is a visible difference in the velocities in the main channel between the simulations with and without intervention
+\end{itemize}
+See \autoref{Sec:SteadyState} for recommendations regarding steady-state results.
+
+\item Run \dfastmi to compute for each grid point in the main channel, the following three variables
+
+\begin{itemize}
+\item year-averaged bed level change \unitbrackets{m} without dredging
+\item maximum bed level change \unitbrackets{m} without dredging
+\item minimum bed level change \unitbrackets{m} without dredging
+\end{itemize}
+
+once the (dynamic) equilibrium is reached. The year-averaged value is the main value for further analysis.
+The minimum and maximum values indicate the variability of the bed level during an average year; this may provide critical insight for the stability of structures, such as groynes.
+Note these values represent the morphological impact of the static intervention as defined in the \dflowfm schematisation when a (dynamic) equilibrium bed level is finally reached and maintenance dredging/dumping volumes are not adjusted to compensate.
+Depending on the size of the impact and the morphological activity of the system, the new equilibrium may be reached quickly or very slowly over many years or decades.
+
+\item The computational results are provided in \file{dfastmi\_results.nc} in the specified output folder and can be used to visualize the characteristic bed level changes in a graph and/or on a map.
+Use patches with clearly defined colour scales for the overview.
+Clip small bed level changes, e.g.~less than \SI{5}{\milli\metre}.
+Create zoomed plots as appropriate with more detailed information, such as numeric values and isolines.
+Add relevant information such as river chainage, navigation lane, and groynes/normal lines.
+
+\item Estimate the yearly amount of dredging needed to counteract any sedimentation.
+The first-year sedimentation volume is an estimate for the yearly amount of dredging needed to counteract any sedimentation as indicated in \autoref{Sec:DredgeVol}.
+Since, if that volume is dredged after the first year, the river bed will be effectively reset to the initial condition, and the cycle will repeat.
+For this estimate the user needs to accumulate the equilibrium bed level change (sedimentation) over the distance indicated by the impacted length starting from the upstream side of the impacted area.
+If there are disjunct sedimentation areas, the accumulation should be carried out for each of the areas individually.
+If areas are shorter than the impacted length, then the total equilibrium impact can be reached within one year.
+\end{enumerate}
+
+\section{How to get steady-state results?}\label{Sec:SteadyState}
+
+The dynamic solver of \dflowfm is used to obtain steady-state results by providing a constant forcing over a suitably long simulation period.
+However, even with a constant forcing some fluctuations may remain in the computed flow fields, e.g.~due to natural formation and shedding of eddies, and sensitivity of numerical formulations related to for instance drying-flooding.
+Therefore, it is preferred to use, for steady-state conditions, the mean flow conditions over a certain period to suppress any instabilities and fluctuations in the instantaneous flow conditions.
+These results can be obtained by using the Fourier option of \dflowfm.
+For this purpose, a standardized Fourier input file \file{fourier\_last\_s.fou} is included that contains the following configuration:
+\vspace{\baselineskip}
+\verbfilenobox[\scriptsize]{figures/fourier_last_s.fou}
+\vspace{\baselineskip}

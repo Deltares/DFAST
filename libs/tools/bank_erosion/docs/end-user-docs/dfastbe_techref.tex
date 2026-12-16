@@ -1,0 +1,50 @@
+\documentclass[git]{deltares_manual_dfastbe}
+
+\usepackage{tikz}
+\usepackage[pipeTables=true]{markdown}
+
+%------------------------------------------------------------------------------
+\newcommand{\dfastbe}{\textrm{D-FAST~Bank Erosion}\xspace}
+\newcommand{\dfbe}{\textrm{D-FAST~BE}\xspace}
+\newcommand{\dflowfm}{\textrm{D-Flow~FM}\xspace}
+
+\providecommand{\dfbeversion}{0.0.0}
+\InputIfFileExists{version.tex}{}{}
+
+\hypersetup
+{
+    pdfauthor   = {Deltares},
+    pdftitle    = {\dfastbe},
+    pdfkeywords = {Technical Reference \dfastbe}
+}
+
+\begin{document}
+\pagestyle{empty}
+\includepdf[pages=1, offset=72 -70]{cover/D-FAST-omslag-D-FAST Bank Erosion-TRN.pdf} % links-rechts past precies
+\cleardoublepage
+\title{D-FAST\\ Bank Erosion}
+\subtitle{}
+\manualtype{Technical Reference Manual and Test Report}
+\distribution{Released for: \newline \phantom{M} \dfbe version \dfbeversion\ or higher}
+\version{\the\year.\ifnum\month<10 0\fi\the\month}
+
+\author{ }
+
+\setgitdirectory{../.git}
+\deltarestitle
+%
+\include{chapters/intro_tech}
+
+\include{chapters/requirements}
+\include{chapters/code_structure}
+\include{chapters/software_maintenance}
+\include{chapters/testing}
+
+\appendix
+\include{chapters/file_formats}
+
+\pagestyle{empty}
+\cleardoublepage
+\mbox{}
+\includepdf[pages=2, offset=-72 -70]{cover/D-FAST-omslag-D-FAST Bank Erosion-TRN.pdf} % links-rechts past precies
+\end{document}

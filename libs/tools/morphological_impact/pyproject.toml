@@ -1,0 +1,67 @@
+[build-system]
+requires = ["setuptools>=80.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dfastmi"
+version = "3.3.0"
+description = "A tool to perform a morphological impact analysis based on a number of D-Flow FM simulations."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "LGPL-2.1-only"
+authors = [{ name = "Stichting Deltares", email = "delft3d.support@deltares.nl" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+    "dfastio",
+    "numpy>=1.26.4",
+    "netcdf4>=1.7.3,<2.0.0",
+    "fiona>=1.10.1,<2.0.0",
+    "pandas>=2.0.0",
+    "pyproj>=3.4.1,<4.0.0",
+    "pyside6>=6.10.1,<7.0.0",
+    "ordered-set>=4.1.0",
+    "cftime>=1.6.3",
+    "geopandas>=1.1.2",
+    "matplotlib>=3.8.4,<4.0.0",
+    "shapely>=2.1.0,<3.0.0",
+    "pydantic>=2.6.0",
+]
+
+[dependency-groups]
+binary = [
+    "nuitka>=4.4,<5.0.0",
+    "imageio>=2.33.1,<3.0.0",
+]
+
+[tool.uv.sources]
+dfastio = { workspace = true }
+
+[tool.setuptools.packages.find]
+include = ["dfastmi*"]
+
+[tool.setuptools.package-data]
+dfastmi = ["*.ini", "*.png", "*.ico"]
+
+[tool.coverage.run]
+source = ["dfastmi"]
+
+[tool.pytest.ini_options]
+addopts = ["--ignore=tests-dist", "--cov", "--cov-report=term", "--cov-report=html", "--cov-report=xml:coverage-reports/coverage.xml"]
+testpaths = "tests"
+pythonpath = ["."]
+env = ["MPLBACKEND=Agg"]
+python_functions = ["given_*", "Given_*", "test_*", "Test_*"]
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version_provider = "pep621"
+tag_format = "dfastmi-$version"
+changelog_file = "docs/change-log.md"
+update_changelog_on_bump = true
+changelog_incremental = true

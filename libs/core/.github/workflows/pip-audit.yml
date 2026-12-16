@@ -1,0 +1,66 @@
+name: pip-audit
+
+# Dependency-vulnerability scan. CVEs are disclosed over time against packages we already
+# ship, so besides every PR the weekly schedule re-audits the unchanged tree and catches a
+# freshly disclosed vulnerability without needing a code change.
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  schedule:
+    # Weekly, Monday 06:00 UTC.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pip-audit:
+    # poetry.lock can resolve different package versions per python version, so each audited python version gets its
+    # own job. Python 3.9 and 3.10 are tested in ci.yml but not audited: the fixed releases of several packages need a
+    # newer Python, so those jobs could never pass (see issue #8).
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+    # Pinned to a fixed runner image so the available Python builds do not change under the audit.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python with Poetry
+        uses: Deltares-research/github-actions/actions/python-setup/poetry@35542e0d629396ac64162d8a5df6110484009147 # poetry/v1.1.2
+        with:
+          python-version: ${{ matrix.python-version }}
+          version: 2.5.2
+
+      - name: Install the locked environment into a venv of the matrix Python
+        # Poetry runs under the runner's system Python and builds its own virtualenv with it, ignoring setup-python,
+        # so the venv is created here from the matrix Python and Poetry is pointed at it through VIRTUAL_ENV.
+        run: |
+          python -m venv "${RUNNER_TEMP}/audit-venv"
+          echo "VIRTUAL_ENV=${RUNNER_TEMP}/audit-venv" >> "$GITHUB_ENV"
+          echo "${RUNNER_TEMP}/audit-venv/bin" >> "$GITHUB_PATH"
+          VIRTUAL_ENV="${RUNNER_TEMP}/audit-venv" poetry sync
+
+      - name: Check the audited environment uses the matrix Python
+        run: |
+          poetry run python -c "import sys; v = '%d.%d' % sys.version_info[:2]; assert v == '${{ matrix.python-version }}', sys.version"
+
+      - name: Audit dependencies with pip-audit
+        # pip-audit checks the pinned packages of the locked environment against the
+        # PyPI/OSV advisory DB. It is run via pipx so it is never added to the project's
+        # own dependency graph. The job fails only when a real vulnerability is reported
+        # (pip-audit exits non-zero). The frozen list is already the full environment, so
+        # --no-deps --disable-pip audits it as-is instead of re-resolving it under pipx's own
+        # Python, which would try to build sdists (e.g. GDAL bindings) that have no wheel there.
+        run: |
+          poetry run python -m pip freeze --exclude-editable \
+            | grep -E '^[A-Za-z0-9_.-]+==' > "${RUNNER_TEMP}/pip-audit-reqs.txt"
+          echo "Auditing $(wc -l < "${RUNNER_TEMP}/pip-audit-reqs.txt") pinned packages against the advisory DB"
+          pipx run pip-audit --requirement "${RUNNER_TEMP}/pip-audit-reqs.txt" --no-deps --disable-pip --desc
