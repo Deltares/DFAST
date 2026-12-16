@@ -1,0 +1,47 @@
+name: pip-audit
+
+# Scans the locked dependencies for known vulnerabilities: on pull requests that touch them, and weekly to catch
+# advisories published against an unchanged lock file.
+
+on:
+  pull_request:
+    paths:
+      - "uv.lock"
+      - "pyproject.toml"
+      - "libs/**/pyproject.toml"
+      - ".github/workflows/pip-audit.yml"
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pip-audit:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install the locked environment
+        run: uv sync --locked --all-packages --all-groups
+
+      - name: Audit the installed packages
+        # Workspace members and git dependencies are not `name==version` lines and are filtered out.
+        shell: bash
+        run: |
+          reqs="pip-audit-reqs.txt"
+          uv pip freeze --exclude-editable | tr -d '\r' | grep -E '^[A-Za-z0-9_.-]+==' > "$reqs"
+          echo "Auditing $(wc -l < "$reqs") pinned packages"
+          uvx pip-audit --requirement "$reqs" --no-deps --disable-pip --desc

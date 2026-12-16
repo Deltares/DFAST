@@ -1,0 +1,102 @@
+name: tests
+
+# Runs the test suite of every package affected by a change: the package itself plus the packages that depend on it.
+# Filtering happens in a job and not with `on.<event>.paths`, so that `tests-passed` always reports a status and can
+# be a required check.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    outputs:
+      packages: ${{ github.event_name == 'workflow_dispatch' && '["libs/core","libs/tools/bank_erosion","libs/tools/morphological_impact","libs/tools/transverse_flow"]' || steps.filter.outputs.changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          # Each filter is named after the package directory and lists what that package depends on.
+          filters: |
+            libs/core:
+              - &shared
+                - 'pyproject.toml'
+                - 'uv.lock'
+                - '.github/workflows/tests.yml'
+              - &core 'libs/core/**'
+            libs/tools/bank_erosion:
+              - *shared
+              - *core
+              - &bank_erosion 'libs/tools/bank_erosion/**'
+            libs/tools/morphological_impact:
+              - *shared
+              - *core
+              - &morphological_impact 'libs/tools/morphological_impact/**'
+            libs/tools/transverse_flow:
+              - *shared
+              - *core
+              - *bank_erosion
+              - *morphological_impact
+              - 'libs/tools/transverse_flow/**'
+
+  test:
+    name: test (${{ matrix.package }})
+    needs: changes
+    if: needs.changes.outputs.packages != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.packages) }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      MPLBACKEND: Agg
+      # Without this, coverage makes the dfastmi suite more than 10x slower.
+      COVERAGE_CORE: sysmon
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install the workspace
+        run: uv sync --locked --all-packages
+
+      - name: Test
+        working-directory: ${{ matrix.package }}
+        run: uv run --no-sync pytest -m "not binaries" --cov --cov-report=term
+
+  tests-passed:
+    needs: [changes, test]
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the results
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          echo "changes: $CHANGES, test: $TEST"
+          [[ "$CHANGES" == "success" ]] || exit 1
+          [[ "$TEST" == "success" || "$TEST" == "skipped" ]] || exit 1
